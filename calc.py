@@ -1,4 +1,51 @@
 import tkinter as tk, os
+import ast
+import operator as _op
+
+
+_ALLOWED_BINOPS = {
+    ast.Add: _op.add,
+    ast.Sub: _op.sub,
+    ast.Mult: _op.mul,
+    ast.Div: _op.truediv,
+    ast.FloorDiv: _op.floordiv,
+    ast.Mod: _op.mod,
+    ast.Pow: _op.pow,
+}
+
+_ALLOWED_UNARYOPS = {
+    ast.UAdd: _op.pos,
+    ast.USub: _op.neg,
+}
+
+
+def safe_eval(expression):
+    """Safely evaluate an arithmetic expression.
+
+    Only numeric literals and basic arithmetic operators are permitted.
+    Anything else (names, calls, attribute access, etc.) raises ValueError,
+    preventing arbitrary code execution that the built-in eval() allows.
+    """
+    try:
+        node = ast.parse(expression, mode="eval")
+    except SyntaxError as exc:
+        raise ValueError("invalid expression") from exc
+
+    def _eval(n):
+        if isinstance(n, ast.Expression):
+            return _eval(n.body)
+        if isinstance(n, ast.Constant):
+            if isinstance(n.value, bool) or not isinstance(n.value, (int, float)):
+                raise ValueError("invalid constant")
+            return n.value
+        if isinstance(n, ast.BinOp) and type(n.op) in _ALLOWED_BINOPS:
+            return _ALLOWED_BINOPS[type(n.op)](_eval(n.left), _eval(n.right))
+        if isinstance(n, ast.UnaryOp) and type(n.op) in _ALLOWED_UNARYOPS:
+            return _ALLOWED_UNARYOPS[type(n.op)](_eval(n.operand))
+        raise ValueError("unsupported expression")
+
+    return _eval(node)
+
 
 LARGE_FONT_STYLE = ("Arial", 40, "bold")
 SMALL_FONT_STYLE = ("Arial", 16)
@@ -144,7 +191,7 @@ class Calculator:
         button.grid(row=0, column=0, sticky=tk.NSEW)
 
     def square(self):
-        self.current_expression = str(eval(f"{self.current_expression}**2"))
+        self.current_expression = str(safe_eval(f"{self.current_expression}**2"))
         self.update_label()
 
     def create_square_button(self):
@@ -153,7 +200,7 @@ class Calculator:
         button.grid(row=0, column=1, sticky=tk.NSEW)
 
     def sqrt(self):
-        self.current_expression = str(eval(f"{self.current_expression}**0.5"))
+        self.current_expression = str(safe_eval(f"{self.current_expression}**0.5"))
         self.update_label()
     
     def create_sqrt_button(self):
@@ -164,7 +211,7 @@ class Calculator:
     def perc(self):
         if(self.total_expression==""):
             return
-        self.current_expression = str(eval(f"{self.total_expression[:-1]}*{self.current_expression}/100"))
+        self.current_expression = str(safe_eval(f"{self.total_expression[:-1]}*{self.current_expression}/100"))
         self.update_label()        
 
     def create_mc_button(self):
@@ -200,7 +247,7 @@ class Calculator:
         self.total_expression += self.current_expression
         self.update_total_label()
         try:
-            self.current_expression = str(eval(self.total_expression))
+            self.current_expression = str(safe_eval(self.total_expression))
             self.total_expression = ""
         except Exception as e:
             self.current_expression = "Error"
