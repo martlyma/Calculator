@@ -1,4 +1,7 @@
 import tkinter as tk, os
+import logging
+
+logger = logging.getLogger(__name__)
 
 LARGE_FONT_STYLE = ("Arial", 40, "bold")
 SMALL_FONT_STYLE = ("Arial", 16)
@@ -19,7 +22,11 @@ class Calculator:
         self.window.geometry("375x467")
         self.window.resizable(0, 0)
         self.window.title("::-Calculator-::")
-        self.window.iconphoto(False, tk.PhotoImage(file=directory+'/calc3.png'))
+        icon_path = directory + '/calc3.png'
+        try:
+            self.window.iconphoto(False, tk.PhotoImage(file=icon_path))
+        except tk.TclError:
+            logger.warning("Could not load window icon from %r", icon_path, exc_info=True)
         self.total_expression = ""
         self.current_expression = ""
         self.mem=0
@@ -144,7 +151,12 @@ class Calculator:
         button.grid(row=0, column=0, sticky=tk.NSEW)
 
     def square(self):
-        self.current_expression = str(eval(f"{self.current_expression}**2"))
+        try:
+            self.current_expression = str(eval(f"{self.current_expression}**2"))
+        except Exception:
+            logger.exception("Failed to square expression: %r", self.current_expression)
+            self.current_expression = "Error"
+            self.entrou = 1
         self.update_label()
 
     def create_square_button(self):
@@ -153,7 +165,12 @@ class Calculator:
         button.grid(row=0, column=1, sticky=tk.NSEW)
 
     def sqrt(self):
-        self.current_expression = str(eval(f"{self.current_expression}**0.5"))
+        try:
+            self.current_expression = str(eval(f"{self.current_expression}**0.5"))
+        except Exception:
+            logger.exception("Failed to take square root of expression: %r", self.current_expression)
+            self.current_expression = "Error"
+            self.entrou = 1
         self.update_label()
     
     def create_sqrt_button(self):
@@ -164,7 +181,15 @@ class Calculator:
     def perc(self):
         if(self.total_expression==""):
             return
-        self.current_expression = str(eval(f"{self.total_expression[:-1]}*{self.current_expression}/100"))
+        try:
+            self.current_expression = str(eval(f"{self.total_expression[:-1]}*{self.current_expression}/100"))
+        except Exception:
+            logger.exception(
+                "Failed to compute percentage: total=%r current=%r",
+                self.total_expression, self.current_expression,
+            )
+            self.current_expression = "Error"
+            self.entrou = 1
         self.update_label()        
 
     def create_mc_button(self):
@@ -202,8 +227,10 @@ class Calculator:
         try:
             self.current_expression = str(eval(self.total_expression))
             self.total_expression = ""
-        except Exception as e:
+        except Exception:
+            logger.exception("Failed to evaluate expression: %r", self.total_expression)
             self.current_expression = "Error"
+            self.total_expression = ""
         finally:
             self.entrou=1
             self.update_label()
@@ -237,6 +264,17 @@ class Calculator:
     def memoria(self,opm):
         if (self.current_expression == "" and opm !="MR" and opm !="MC"):
             return
+        if opm in ("MS", "M+", "M-"):
+            try:
+                value = float(self.current_expression)
+            except ValueError:
+                logger.warning(
+                    "Cannot store non-numeric value in memory: %r", self.current_expression
+                )
+                self.current_expression = "Error"
+                self.entrou = 1
+                self.update_label()
+                return
         if opm=="MC":
             self.mem=0
             self.memol.config(text="")
@@ -247,13 +285,13 @@ class Calculator:
             self.entrou=1
             self.update_label()
         elif opm=="MS":
-            self.mem=float(self.current_expression)
+            self.mem=value
             self.memol.config(text="M: "+str(self.mem))
         elif opm=="M+":
-            self.mem=self.mem + float(self.current_expression)
+            self.mem=self.mem + value
             self.memol.config(text="M: "+str(self.mem))
         elif opm=="M-":
-            self.mem=self.mem - float(self.current_expression)
+            self.mem=self.mem - value
             self.memol.config(text="M: "+str(self.mem))
             self.current_expression = str(self.mem)
             self.entrou=1
@@ -265,5 +303,9 @@ class Calculator:
 
 
 if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
     calc = Calculator()
     calc.run()
